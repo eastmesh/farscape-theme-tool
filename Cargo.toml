@@ -1,6 +1,6 @@
 [package]
 name = "farscape-theme-tool"
-version = "0.3.4"
+version = "0.3.5"
 edition = "2021"
 description = "Standalone Farscape theme customization tool"
 license = "GPL-3.0-only"
