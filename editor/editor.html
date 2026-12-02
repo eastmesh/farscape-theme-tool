@@ -41,12 +41,20 @@ details.g{border-top:1px solid #2b3137;padding:4px 0}details.g summary{cursor:po
 #ins{background:#3ddc84;box-shadow:0 0 6px #3ddc84}
 .bar label{display:flex;gap:5px;align-items:center;color:#9aa4ac}.bar select{max-width:210px}
 .stage.edit iframe{cursor:crosshair}
+/* guided tour */
+#tourSpot{position:fixed;z-index:100;border-radius:8px;box-shadow:0 0 0 2px #ffb347,0 0 0 9999px #000b;pointer-events:none;transition:all .25s ease}
+#tourSpot.center{left:50%!important;top:50%!important;width:0!important;height:0!important;box-shadow:0 0 0 9999px #000b}
+#tourCard{position:fixed;z-index:101;width:min(380px,calc(100vw - 24px));background:#22272c;border:1px solid #4a535b;border-radius:10px;padding:16px 18px 14px;box-shadow:0 10px 40px #000c;line-height:1.5}
+#tourCard h3{margin:0 0 6px;font-size:16px}#tourCard p{margin:0 0 8px;color:#c9d0d6}#tourCard ul{margin:0 0 8px;padding-left:18px;color:#c9d0d6}#tourCard kbd{background:#33393f;border:1px solid #4a535b;border-radius:3px;padding:0 4px;font-size:12px}
+#tourCard .nav{display:flex;gap:6px;align-items:center;margin-top:12px}#tourCard .nav small{color:#8c969e;margin-right:auto}
+#tourCard .dots{display:flex;gap:4px;margin-right:auto}#tourCard .dots i{width:7px;height:7px;border-radius:50%;background:#4a535b}#tourCard .dots i.on{background:#71b9e7}
+#help{font-weight:700;width:32px;padding:5px 0}
 @media(max-width:800px){body{grid-template-columns:1fr;height:auto}main{height:90vh}}
 </style>
 <header><h1>Farscape theme &amp; layout editor <small>— previews the real Farscape UI with sample data; nothing is sent to a radio</small></h1>
 <span class="seg" title="Edit: click elements to select, drag to move. Use app: interact normally (open Settings, switch views, play)"><button id="modeEdit" aria-pressed="true">Edit</button><button id="modeUse" aria-pressed="false">Use app</button></span>
 <span class="seg" title="What dragging a selected element does"><button id="dragMove" aria-pressed="true">Drag: move</button><button id="dragOrder" aria-pressed="false">Drag: reorder</button></span>
-<button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="save" class="primary">Save</button><button id="export" title="Download your themes as a file to share or back up">Export…</button><button id="import" title="Load themes from an exported file">Import…</button><input id="importFile" type="file" accept=".json,application/json" hidden></header>
+<button id="help" title="Show the guided tour again">?</button><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="save" class="primary">Save</button><button id="export" title="Download your themes as a file to share or back up">Export…</button><button id="import" title="Load themes from an exported file">Import…</button><input id="importFile" type="file" accept=".json,application/json" hidden></header>
 <aside>
  <div class="tabs"><button id="tabTheme" aria-pressed="true">Theme</button><button id="tabEl" aria-pressed="false">Element</button></div>
  <div id="paneEl" hidden>
@@ -93,6 +101,7 @@ details.g{border-top:1px solid #2b3137;padding:4px 0}details.g summary{cursor:po
  </div>
  <div class="stage edit" id="stage"><iframe id="preview" title="Companion preview" src="/preview/"></iframe></div>
 </main>
+<div id="tourBlock" hidden style="position:fixed;inset:0;z-index:99"></div><div id="tourSpot" hidden></div><div id="tourCard" role="dialog" aria-modal="true" aria-labelledby="tourTitle" hidden></div>
 <div id="hl" class="ov"></div><div id="selbox" class="ov"><b id="sellabel"></b></div><div id="ins" class="ov"></div>
 <script type="module">
 import {parseBuiltIns,ICONS,normalizeIcon,OVERRIDE_GROUPS,sanitizeValue,sanitizeSelector,COLOR_FIELDS,LAYOUT_FIELDS,SHADOWS,FONTS,LAYOUT_PRESETS,BUILTIN_STYLE_LAYOUTS,normalizeScheme,normalizeStyle,validateSchemes,validateStyles,schemeCss,styleCss} from '/lib.mjs';
@@ -109,7 +118,7 @@ const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 function listHtml(kind){
  const customs=kind==='scheme'?schemes:styles,builtins=kind==='scheme'?built.schemes:built.styles,cur=kind==='scheme'?pvScheme:pvStyle;
  const row=(t,tag)=>`<button data-kind="${kind}" data-id="${t.id}" ${cur===t.id?'aria-current="true"':''}>${kind==='scheme'?swatch(t):''}<span>${esc(t.label)}${tag}</span></button>`;
- return (customs.map(t=>row(t,'')).join('')||'<p class="note">None yet.</p>')+`<details ${builtins.some(t=>t.id===cur)?'open':''}><summary class="note" style="cursor:pointer;margin-top:4px">Built-in ${kind==='scheme'?'colour schemes':'styles'}</summary>${builtins.map(t=>row(t,'')).join('')}</details>`;
+ return (customs.map(t=>row(t,'')).join('')||`<p class="note">None yet. Press <b>New ${kind}</b>, or pick a built-in below and press <b>Duplicate</b>.</p>`)+`<details ${builtins.some(t=>t.id===cur)?'open':''}><summary class="note" style="cursor:pointer;margin-top:4px">Built-in ${kind==='scheme'?'colour schemes':'styles'}</summary>${builtins.map(t=>row(t,'')).join('')}</details>`;
 }
 function renderLists(){
  for(const kind of ['scheme','style']){
@@ -209,7 +218,11 @@ function renderIcons(){
  $('iconBox').toggleAttribute('data-set',!!cur);
 }
 function pick(el){
- if(!activeStyle()){say('Element edits are saved into a custom theme style. Pick or create one under Theme styles first (built-in styles are read-only).',1);return}
+ if(!activeStyle()){
+  const b=built.styles.find(x=>x.id===pvStyle),name=b?b.label+' copy':'My style';
+  if(!confirm(`Element edits are saved into your own theme style (built-in styles are read-only).\n\nCreate “${name}” now and keep editing?`)){say('Element edits need a custom theme style. Create or duplicate one under Theme styles.',1);return}
+  addStyle(b,name);say(`Created “${name}” – your element edits will be saved into it.`);
+ }
  if(!el||el===idoc().documentElement)return;
  const cands=candidates(el);sel={el,exact:exactPath(el),cands,selector:cands[0].sel,media:'all'};
  showTab('el');renderInspector();
@@ -341,5 +354,58 @@ const data=await json('/_/themes');built=parseBuiltIns(await (await fetch('/prev
 $('from').innerHTML=built.schemes.map(b=>`<option value="${b.id}">${esc(b.label)}</option>`).join('');
 if(schemes[0])pvScheme=schemes[0].id;if(styles[0])pvStyle=styles[0].id;
 $('save').disabled=true;hist=[state()];renderAll();attach();setInterval(()=>{attach();paint()},700);
+// ---------------- Guided tour (shown on first run; "?" replays it) ----------------
+const TOUR_KEY='farscape-theme-editor.tour-v1';
+const TOUR=[
+ {title:'Welcome to the Farscape theme editor',body:`<p>This tool lets you design your own look for Farscape. There are two separate things you can make:</p><ul><li><b>Colour schemes</b> – the palette (17 colours, dark or light).</li><li><b>Theme styles</b> – shape and layout: corners, sizes, fonts, shadows, and any element tweaks.</li></ul><p>Any style can be paired with any colour scheme. This quick tour takes about a minute.</p>`},
+ {target:()=>$('stage'),title:'A live preview',body:`<p>This is the real Farscape interface running on sample conversations. Every change you make shows up here instantly.</p><p>It never connects to a radio, so nothing you do here is sent anywhere.</p>`},
+ {tab:'theme',target:()=>[$('schemeList').previousElementSibling,$('schemeList'),$('newScheme').parentElement],title:'1. Make a colour scheme',body:`<p>Press <b>New scheme</b> to start from scratch, or pick a built-in scheme and press <b>Duplicate</b> to tweak a copy of it.</p><p>Colour pickers then appear below: change any of them and watch the preview update.</p>`},
+ {tab:'theme',target:()=>[$('styleList').previousElementSibling,$('styleList'),$('newStyle').parentElement],title:'2. Make a theme style',body:`<p>Styles control shape and layout. <b>New style</b> or <b>Duplicate</b> gives you sliders for corner radius, sizes and fonts, plus quick presets like <i>Compact</i> and <i>Spacious</i>.</p><p>Built-in items are read-only – you always edit your own copy.</p>`},
+ {target:()=>$('pvStyle').closest('.bar'),title:'Try combinations',body:`<p>Use the <b>Style</b> and <b>Colours</b> menus to preview any pairing, built-in or your own.</p><p><b>Fill / Tablet / Phone</b> show how it looks on different screen sizes.</p>`},
+ {target:()=>[$('modeEdit').parentElement,$('dragMove').parentElement],title:'3. Edit individual elements (optional)',body:`<p>In <b>Edit</b> mode, click anything in the preview to select it, then change its colours, borders, spacing or icon in the <b>Element</b> tab. Press and drag to move it.</p><p>Switch to <b>Use app</b> to click around normally – e.g. open Settings or Chat – then back to <b>Edit</b> to style what you find there.</p>`},
+ {target:()=>$('tabEl').parentElement,title:'Theme and Element tabs',body:`<p><b>Theme</b> holds your colour schemes and styles. <b>Element</b> shows the inspector for whatever you clicked, and a list of all your element edits.</p><p>Element edits are saved into the theme style that’s currently selected.</p>`},
+ {target:()=>[$('undo'),$('save')],title:'4. Save',body:`<p>Made a mistake? <b>Undo</b> (or <kbd>Ctrl</kbd>+<kbd>Z</kbd>) steps back.</p><p>When you’re happy, press <b>Save</b>. Then refresh Farscape and choose your items under <b>Settings → Display</b> – they’re listed under <i>Custom</i>.</p>`},
+ {target:()=>[$('export'),$('import')],title:'Share or back up',body:`<p><b>Export…</b> downloads your themes as a file. <b>Import…</b> loads one – handy for moving themes to another computer or sharing with friends.</p>`},
+ {target:()=>$('help'),title:'You’re ready!',body:`<p>Quick recipe: <b>Duplicate</b> a built-in scheme → change a few colours → <b>Save</b> → refresh Farscape.</p><p>Press <b>?</b> any time to see this tour again.</p>`},
+];
+let tourAt=-1;
+const unionRect=els=>{const rs=[].concat(els).filter(e=>e&&!e.hidden&&e.offsetParent!==null).map(e=>e.getBoundingClientRect()).filter(r=>r.width||r.height);if(!rs.length)return null;
+ const l=Math.min(...rs.map(r=>r.left)),t=Math.min(...rs.map(r=>r.top)),R=Math.max(...rs.map(r=>r.right)),B=Math.max(...rs.map(r=>r.bottom));const L=Math.max(l,4),T=Math.max(t,4),RR=Math.min(R,innerWidth-4),BB=Math.min(B,innerHeight-4);return {left:L,top:T,right:RR,bottom:BB,width:RR-L,height:BB-T}};
+function tourPlace(){
+ if(tourAt<0)return;const st=TOUR[tourAt],spot=$('tourSpot'),card=$('tourCard'),pad=6,gap=14,W=innerWidth,H=innerHeight;
+ const r=st.target?unionRect(st.target()):null;spot.classList.toggle('center',!r);
+ const cw=card.offsetWidth,ch=card.offsetHeight,clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));let x,y;
+ if(r){
+  Object.assign(spot.style,{left:r.left-pad+'px',top:r.top-pad+'px',width:r.width+pad*2+'px',height:r.height+pad*2+'px'});
+  const cx=clamp(r.left+r.width/2-cw/2,12,W-cw-12),cy=clamp(r.top+r.height/2-ch/2,12,H-ch-12);
+  if(r.bottom+pad+gap+ch<H-8)[x,y]=[cx,r.bottom+pad+gap];
+  else if(r.top-pad-gap-ch>8)[x,y]=[cx,r.top-pad-gap-ch];
+  else if(r.right+pad+gap+cw<W-8)[x,y]=[r.right+pad+gap,cy];
+  else if(r.left-pad-gap-cw>8)[x,y]=[r.left-pad-gap-cw,cy];
+  else [x,y]=[cx,cy];
+ } else [x,y]=[(W-cw)/2,(H-ch)/2];
+ Object.assign(card.style,{left:x+'px',top:y+'px'});
+}
+function tourShow(i){
+ tourAt=i;const st=TOUR[i],last=i===TOUR.length-1,card=$('tourCard');
+ if(st.tab)showTab(st.tab);
+ const first=st.target&&[].concat(st.target())[0];if(first){const r=first.getBoundingClientRect();if(r.top<0||r.bottom>innerHeight)first.scrollIntoView({block:'start'})}
+ card.innerHTML=`<h3 id="tourTitle">${st.title}</h3>${st.body}<div class="nav"><span class="dots">${TOUR.map((_,k)=>`<i class="${k===i?'on':''}"></i>`).join('')}</span>${i===0?'<button id="tourSkip">Skip</button>':'<button id="tourBack">Back</button>'}<button id="tourNext" class="primary">${i===0?'Take the tour':last?'Start editing':'Next'}</button></div>`;
+ $('tourBlock').hidden=$('tourSpot').hidden=card.hidden=false;
+ $('tourNext').onclick=()=>last?tourEnd():tourShow(i+1);
+ if($('tourBack'))$('tourBack').onclick=()=>tourShow(i-1);
+ if($('tourSkip'))$('tourSkip').onclick=tourEnd;
+ tourPlace();$('tourNext').focus();
+}
+function tourStart(){sel=null;renderInspector();showTab('theme');tourShow(0)}
+function tourEnd(){tourAt=-1;$('tourBlock').hidden=$('tourSpot').hidden=$('tourCard').hidden=true;showTab('theme');try{localStorage.setItem(TOUR_KEY,'1')}catch{}}
+$('help').onclick=tourStart;
+addEventListener('resize',tourPlace);
+addEventListener('keydown',e=>{if(tourAt<0)return;
+ if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();tourEnd()}
+ else if(e.key==='ArrowRight'){e.preventDefault();e.stopImmediatePropagation();tourAt<TOUR.length-1?tourShow(tourAt+1):tourEnd()}
+ else if(e.key==='ArrowLeft'&&tourAt>0){e.preventDefault();e.stopImmediatePropagation();tourShow(tourAt-1)}},true);
+let tourSeen=false;try{tourSeen=!!localStorage.getItem(TOUR_KEY)}catch{}
+if(!tourSeen)tourStart();
 </script>
 </html>

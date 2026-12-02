@@ -13,7 +13,7 @@ The editor opens in your browser and listens only on `127.0.0.1`, starting at po
 
 ## Using the editor
 
-Choose a **Colour scheme** for the palette and a **Theme style** for layout and component treatment; either can be changed independently. The preview is the Farscape web UI running against sample conversations. It never connects to a radio, and sending from the preview does nothing.
+On first launch a short guided tour explains the editor; press **?** in the header to replay it. Choose a **Colour scheme** for the palette and a **Theme style** for layout and component treatment; either can be changed independently. The preview is the Farscape web UI running against sample conversations. It never connects to a radio, and sending from the preview does nothing.
 
 Press **Save**, then refresh Farscape and choose the saved items in **Settings → Display**. The editor and service use the same data file:
 
