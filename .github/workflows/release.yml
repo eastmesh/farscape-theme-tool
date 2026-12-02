@@ -1,0 +1,102 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  BIN: farscape-theme-editor
+
+jobs:
+  linux:
+    name: Linux Mint / Ubuntu x86_64
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: rustup update stable && rustup default stable
+      - name: Verify third-party notices
+        run: python3 tools/third_party_notices.py --check
+      - name: Test
+        run: |
+          cargo test --locked
+          node --test editor/*.test.mjs
+      - name: Build
+        run: cargo build --release --locked --bin "$BIN"
+      - name: Package
+        run: |
+          d=$BIN-${GITHUB_REF_NAME}-linux-x86_64
+          mkdir -p "$d/editor"
+          cp "target/release/$BIN" README.md LICENSE THIRD-PARTY-NOTICES.txt assets/fonts/Lora-OFL.txt assets/fonts/UFL.txt "$d/"
+          cp editor/README.md "$d/editor/README.md"
+          tar czf "$d.tar.gz" "$d"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-theme-tool
+          path: farscape-theme-editor-*-linux-x86_64.tar.gz
+
+  windows:
+    name: Windows x86_64
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: rustup update stable && rustup default stable
+      - name: Test
+        run: |
+          cargo test --locked
+          node --test editor/*.test.mjs
+      - name: Build
+        run: cargo build --release --locked --bin farscape-theme-editor
+      - name: Package
+        shell: bash
+        run: |
+          d=farscape-theme-editor-${GITHUB_REF_NAME}-windows-x86_64
+          mkdir -p "$d/editor"
+          cp target/release/farscape-theme-editor.exe README.md LICENSE THIRD-PARTY-NOTICES.txt assets/fonts/Lora-OFL.txt assets/fonts/UFL.txt "$d/"
+          cp editor/README.md "$d/editor/README.md"
+          7z a "$d.zip" "$d"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-theme-tool
+          path: farscape-theme-editor-*-windows-x86_64.zip
+
+  release:
+    needs: [linux, windows]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=${GITHUB_REF_NAME}
+          cat > notes.md <<EOF
+          Farscape Theme Tool is a standalone theme and colour-scheme editor. The preview uses sample data only and never connects to a radio.
+
+          ## Downloads
+          - Windows x86_64: \\`farscape-theme-editor-$tag-windows-x86_64.zip\\`
+          - Linux Mint 21+ / Ubuntu 22.04+ x86_64: \\`farscape-theme-editor-$tag-linux-x86_64.tar.gz\\`
+
+          The tool saves themes to the Farscape per-user data folder. See the included README for setup and usage. Verify archives with \\`SHA256SUMS.txt\\`.
+          EOF
+          notes="$(< notes.md)"
+          gh release create "$tag" dist/* --title "Farscape Theme Tool $tag" --notes "$notes" --generate-notes --verify-tag
